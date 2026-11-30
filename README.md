@@ -20,7 +20,19 @@ and export an MP4 with them burned in (ffmpeg + ASS).
    The `nvidia-*` packages provide the CUDA libraries faster-whisper needs on an NVIDIA GPU;
    no separate CUDA Toolkit install is required (just a recent NVIDIA driver).
 
-## Usage (milestone 1: CLI)
+## Usage: editor
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+python app.py
+```
+
+Opens http://127.0.0.1:8765. Paste a video path (or pick one / upload; uploads go to `videos\`),
+click **Transcribe**, then edit. Every change is autosaved to `<video>.subtitles.json`
+next to the video, and reopening the video loads it. Space = play/pause (outside text fields),
+Enter = finish editing a line.
+
+## Usage: CLI
 
 ```powershell
 python cli.py transcribe C:\path\to\video.mp4          # writes video.subtitles.json

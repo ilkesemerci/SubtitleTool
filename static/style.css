@@ -1,0 +1,47 @@
+:root {
+  --bg: #15171c; --panel: #1e2128; --panel2: #262a33; --border: #333845;
+  --text: #e8eaf0; --muted: #9097a6; --accent: #5b8cff; --warn: #ffb547; --err: #ff6b6b;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans-serif;
+       display: flex; flex-direction: column; }
+
+header { display: flex; gap: 8px; align-items: center; padding: 10px 14px;
+         background: var(--panel); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+#path { flex: 1; min-width: 260px; }
+input, select, button, .btn { background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+       border-radius: 6px; padding: 6px 10px; font: inherit; }
+button, .btn { cursor: pointer; }
+button:hover:not(:disabled), .btn:hover { border-color: var(--accent); }
+button:disabled { opacity: .45; cursor: default; }
+#transcribeBtn:not(:disabled) { background: var(--accent); border-color: var(--accent); color: #fff; }
+.sep { width: 1px; height: 22px; background: var(--border); }
+#progress { position: relative; width: 220px; height: 22px; background: var(--panel2);
+            border-radius: 6px; overflow: hidden; }
+#progressBar { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+#progressText { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; }
+#saveStatus { color: var(--muted); font-size: 12px; min-width: 70px; text-align: right; }
+#saveStatus.err { color: var(--err); }
+
+main { flex: 1; display: flex; min-height: 0; }
+#player { flex: 1; display: flex; align-items: center; justify-content: center; padding: 14px; min-width: 0; }
+#videoWrap { position: relative; width: 100%; height: 100%; }
+#video { width: 100%; height: 100%; background: #000; border-radius: 8px; }
+#overlay { position: absolute; pointer-events: none; overflow: hidden; }
+
+/* Subtitle overlay. Font size, outline, margins etc. are set from the preset in app.js. */
+#sub { position: absolute; text-align: center; text-wrap: balance; overflow-wrap: break-word; }
+#subText { paint-order: stroke fill; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+
+#side { width: 420px; max-width: 45vw; overflow-y: auto; border-left: 1px solid var(--border);
+        background: var(--panel); padding: 10px; }
+#empty { color: var(--muted); padding: 20px; text-align: center; }
+.seg { background: var(--panel2); border: 1px solid transparent; border-radius: 8px;
+       padding: 8px 10px; margin-bottom: 8px; cursor: pointer; }
+.seg:hover { border-color: var(--border); }
+.seg.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.seg-time { color: var(--muted); font: 12px ui-monospace, Consolas, monospace; margin-bottom: 4px; }
+.seg textarea { width: 100%; resize: none; background: transparent; color: var(--text); border: 0;
+                font: 15px/1.35 system-ui, sans-serif; padding: 2px 0; outline: none; overflow: hidden; }
+.seg textarea:focus { background: rgba(255, 255, 255, .04); }

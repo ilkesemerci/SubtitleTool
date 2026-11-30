@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Subtitle Editor</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <input id="path" list="videoList" placeholder="Video path (or pick / upload)" spellcheck="false">
+    <datalist id="videoList"></datalist>
+    <button id="openBtn">Open</button>
+    <label class="btn">Upload<input id="upload" type="file" accept="video/*" hidden></label>
+    <span class="sep"></span>
+    <select id="lang" title="Transcription language">
+      <option value="">Auto</option>
+      <option value="en">English</option>
+      <option value="tr">Türkçe</option>
+    </select>
+    <button id="transcribeBtn" disabled>Transcribe</button>
+    <div id="progress" hidden><div id="progressBar"></div><span id="progressText"></span></div>
+    <span id="saveStatus"></span>
+  </header>
+
+  <main>
+    <section id="player">
+      <div id="videoWrap">
+        <video id="video" controls playsinline></video>
+        <div id="overlay"><div id="sub"><span id="subText"></span></div></div>
+      </div>
+    </section>
+    <section id="side">
+      <div id="empty">Open or upload a video, then click <b>Transcribe</b>.</div>
+      <div id="segments"></div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

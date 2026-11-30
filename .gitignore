@@ -11,3 +11,8 @@ __pycache__/
 *.srt
 *.subtitles.json
 videos/
+
+# local tooling
+.claude/
+# README media is allowed
+!docs/**

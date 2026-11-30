@@ -19,7 +19,13 @@
       <option value="tr">Türkçe</option>
     </select>
     <button id="transcribeBtn" disabled>Transcribe</button>
+    <span class="sep"></span>
+    <div id="styles" title="Subtitle style"></div>
+    <span class="sep"></span>
+    <label class="chk" title="Also save an .srt next to the video"><input id="srt" type="checkbox"> .srt</label>
+    <button id="exportBtn" disabled>Export MP4</button>
     <div id="progress" hidden><div id="progressBar"></div><span id="progressText"></span></div>
+    <span id="exportResult" hidden></span>
     <span id="saveStatus"></span>
   </header>
 

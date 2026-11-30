@@ -23,5 +23,7 @@ def save_project(project: dict) -> Path:
     return p
 
 
-def new_project(video: str | Path, segments: list, style: str = "classic") -> dict:
-    return {"video": str(Path(video).resolve()), "style": style, "segments": segments}
+def new_project(video: str | Path, segments: list, style: str = "classic",
+                language: str | None = None) -> dict:
+    return {"video": str(Path(video).resolve()), "style": style, "language": language,
+            "segments": segments}

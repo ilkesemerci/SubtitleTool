@@ -86,8 +86,8 @@ def group_words(words: list[dict], max_chars: int = 42, pause: float = 0.6) -> l
 
 
 def transcribe(video: str | Path, on_progress: Callable[[float], None] | None = None,
-               settings: dict | None = None) -> list[dict]:
-    """Return subtitle segments for the video. on_progress gets 0..1."""
+               settings: dict | None = None) -> tuple[list[dict], str]:
+    """Return (subtitle segments, detected language). on_progress gets 0..1."""
     settings = settings or load_settings()
     model = get_model(settings)
     segs, info = model.transcribe(
@@ -112,4 +112,4 @@ def transcribe(video: str | Path, on_progress: Callable[[float], None] | None = 
         if b["start"] < a["end"]:
             b["start"] = a["end"]
         b["end"] = max(b["end"], b["start"])
-    return group_words(words, settings["max_chars"], settings["pause_split"])
+    return group_words(words, settings["max_chars"], settings["pause_split"]), info.language

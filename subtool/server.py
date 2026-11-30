@@ -1,5 +1,7 @@
 """FastAPI backend: serves the editor page, videos, project JSON and background jobs."""
 import shutil
+import subprocess
+import sys
 import threading
 import uuid
 from pathlib import Path
@@ -128,13 +130,40 @@ def transcribe_video(path: str = Body(...), language: str | None = Body(None)):
         def progress(x):
             job.update(stage="Transcribing…", progress=x)
 
-        segments = transcribe(p, progress, settings)
+        segments, lang = transcribe(p, progress, settings)
         old = load_project(p)
-        project = new_project(p, segments, old["style"] if old else "classic")
+        project = new_project(p, segments, old["style"] if old else "classic", lang)
         save_project(project)
         return project
 
     return {"job": start_job(work)}
+
+
+@app.post("/api/export")
+def export_video(path: str = Body(...), srt: bool = Body(False)):
+    p = video_file(path)
+    project = load_project(p)  # the autosaved file is the source of truth
+    if not project:
+        raise HTTPException(400, "Nothing to export yet: transcribe first")
+
+    def work(job):
+        from .render import export
+        job["stage"] = "Rendering…"
+        out = export(project, lambda x: job.update(progress=x), srt=srt)
+        return {"output": str(out)}
+
+    return {"job": start_job(work)}
+
+
+@app.post("/api/reveal")
+def reveal(path: str = Body(..., embed=True)):
+    """Open Explorer with the file selected."""
+    p = video_file(path)
+    if sys.platform == "win32":
+        subprocess.Popen(f'explorer /select,"{p}"')
+    else:
+        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(p.parent)])
+    return {"ok": True}
 
 
 @app.get("/api/jobs/{job_id}")

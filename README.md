@@ -36,6 +36,10 @@ Per segment: `−`/`+` nudge start/end by 0.1 s, type a time (`1:02.35` or `62.3
 **Split** cuts at the text cursor (at that word's timestamp), **Merge next** joins with the
 following segment.
 
+**Styles** (header): Classic / TikTok-Reels / Boxed switch with one click and the preview
+updates live. **Export MP4** renders `<name>_subtitled.mp4` next to the video (H.264,
+`veryfast`, CRF 20, original resolution and audio); tick **.srt** to also save subtitles.
+
 | Shortcut | Action |
 |---|---|
 | Space | play / pause (outside text fields) |
@@ -65,4 +69,17 @@ The first run downloads the Whisper model (~1.6 GB for large-v3-turbo).
 | `max_chars` | `42` | max characters per subtitle |
 | `pause_split` | `0.6` | silence (s) that starts a new subtitle |
 
-Style presets live in `presets.json` (sizes are % of video height).
+## Style presets
+
+`presets.json` is shared by the browser preview and the ASS export, so editing a value there
+changes both. Sizes are % of video height (`margin_h` is % of width). Useful knobs:
+
+- `highlight`: a color (e.g. `"#FFE600"`) or `null`.
+- `highlight_mode`: `"karaoke"` (words light up as spoken and stay lit, via ASS `\k` tags) or
+  `"word"` (only the word being spoken is lit).
+- `uppercase`, `font`, `size`, `outline`, `box`, `box_opacity`, `position` (`bottom`/`center`/`top`),
+  `margin_v`.
+- If you change `font`, also set `line_em` (Arial 1.117, Arial Black 1.41, Impact 1.22,
+  Segoe UI 1.33) so the preview size matches the export.
+
+Restart `app.py` after editing presets.

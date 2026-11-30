@@ -9,9 +9,6 @@ let presets = {};
 let currentPath = null;
 let activeId = null;
 
-// ASS "Fontsize" is the font's full line height (ascent + descent); for Arial-like
-// fonts that is ~1.117 em. CSS font-size is the em, so divide to match the export.
-const ASS_LINE_EM = 1.117;
 const NUDGE = 0.1;      // seconds per ± click
 const MIN_SEG = 0.2;    // shortest allowed segment (s)
 
@@ -76,7 +73,54 @@ function setProject(p) {
   project = p;
   undoStack.length = 0;
   redoStack.length = 0;
+  $('#exportBtn').disabled = !project;
+  $('#exportResult').hidden = true;
   renderList();
+  renderStyles();
+  layoutOverlay();
+}
+
+// ---------- style presets ----------
+function renderStyles() {
+  $('#styles').innerHTML = Object.entries(presets)
+    .map(([id, p]) => `<button data-id="${id}" class="${project?.style === id ? 'on' : ''}">${p.name}</button>`)
+    .join('');
+}
+function setStyle(id) {
+  if (!project || project.style === id) return;
+  checkpoint();
+  project.style = id;
+  styleChanged();
+  changed();
+}
+function styleChanged() {
+  renderStyles();
+  layoutOverlay();
+  lastKey = null; // rebuild overlay text
+}
+
+// ---------- export ----------
+async function exportVideo() {
+  if (!project) return;
+  await saveNow(); // export renders from the saved JSON
+  $('#exportBtn').disabled = true;
+  $('#exportResult').hidden = true;
+  try {
+    const { job } = await api('POST', '/api/export', { path: currentPath, srt: $('#srt').checked });
+    const { output } = await pollJob(job);
+    const url = '/api/video?path=' + encodeURIComponent(output);
+    const name = output.split(/[\\/]/).pop();
+    $('#exportResult').innerHTML =
+      `✓ <a href="${url}" target="_blank" title="${output.replace(/"/g, '&quot;')}">${name}</a>
+       <button id="revealBtn">Show in folder</button>`;
+    $('#revealBtn').onclick = () => api('POST', '/api/reveal', { path: output });
+    $('#exportResult').hidden = false;
+  } catch (e) {
+    alert('Export failed: ' + e.message);
+  } finally {
+    $('#exportBtn').disabled = false;
+    hideProgress();
+  }
 }
 
 async function uploadVideo(file) {
@@ -152,10 +196,11 @@ async function saveNow() {
 }
 
 // ---------- undo / redo ----------
-// Whole-segment-list snapshots: simple, and a 1-minute video's list is tiny.
+// Whole-project snapshots (style + segments): simple, and a 1-minute video's list is tiny.
 const undoStack = [], redoStack = [];
+const snap = () => JSON.stringify({ style: project.style, segments: project.segments });
 function checkpoint() {
-  undoStack.push(JSON.stringify(project.segments));
+  undoStack.push(snap());
   if (undoStack.length > 300) undoStack.shift();
   redoStack.length = 0;
 }
@@ -164,9 +209,10 @@ function redo() { travel(redoStack, undoStack, 'Nothing to redo'); }
 function travel(from, to, emptyMsg) {
   if (!project) return;
   if (!from.length) return toast(emptyMsg);
-  to.push(JSON.stringify(project.segments));
-  project.segments = JSON.parse(from.pop());
+  to.push(snap());
+  Object.assign(project, JSON.parse(from.pop()));
   renderList();
+  styleChanged();
   changed();
 }
 
@@ -327,7 +373,7 @@ function renderList() {
   list.innerHTML = '';
   $('#empty').hidden = !!project;
   activeId = null;
-  lastSubText = null;
+  lastKey = null;
   if (!project) return;
   project.segments.forEach((seg, i) => {
     const row = document.createElement('div');
@@ -384,7 +430,7 @@ function renderList() {
       seg.text = ta.value.replace(/\s+/g, ' ').trimStart();
       seg.words = retimeWords(snapshot, seg.text, seg.start, seg.end);
       autoGrow(ta);
-      lastSubText = null; // force overlay refresh
+      lastKey = null; // force overlay refresh
       changed();
     });
     ta.addEventListener('blur', () => { seg.text = seg.text.trim(); ta.value = seg.text; if (saveTimer) saveNow(); });
@@ -427,22 +473,27 @@ function applyPreset(h) {
   const p = presets[project?.style] || presets.classic;
   if (!p) return;
   const px = (pct) => (pct / 100) * h;
+  // ASS "Fontsize" is the font's full line height (winAscent + winDescent),
+  // i.e. line_em × the em size. CSS font-size is the em, so divide to match.
   const lineH = px(p.size);
   const outline = px(p.outline);
   Object.assign(sub.style, {
     left: `${p.margin_h}%`, right: `${p.margin_h}%`, top: '', bottom: '', transform: '',
     fontFamily: `"${p.font}", Arial, sans-serif`, fontWeight: p.bold ? '700' : '400',
-    fontSize: `${lineH / ASS_LINE_EM}px`, lineHeight: `${lineH}px`,
+    fontSize: `${lineH / (p.line_em || 1.117)}px`, lineHeight: `${lineH}px`,
     color: p.color, textTransform: p.uppercase ? 'uppercase' : 'none',
   });
+  sub.lang = projectLanguage(); // so CSS uppercases Turkish i -> İ like the export
+  subText.style.setProperty('--hl', p.highlight || p.color);
   if (p.position === 'top') sub.style.top = `${p.margin_v}%`;
   else if (p.position === 'center') { sub.style.top = '50%'; sub.style.transform = 'translateY(-50%)'; }
   else sub.style.bottom = `${p.margin_v}%`;
 
   if (p.box) {
+    // Same padding formula as the ASS export (BorderStyle 3 pads the box by Outline).
     const pad = Math.max(outline, lineH * 0.25);
     Object.assign(subText.style, {
-      background: hexA(p.box_color, p.box_opacity), padding: `0 ${pad}px`, webkitTextStroke: '0',
+      background: hexA(p.box_color, p.box_opacity), padding: `${pad}px`, webkitTextStroke: '0',
     });
   } else {
     // A centered stroke of 2x width drawn under the fill = an outside outline like ASS.
@@ -454,7 +505,40 @@ function applyPreset(h) {
   subText.style.textShadow = sh ? `${sh}px ${sh}px 0 rgba(0,0,0,.5)` : 'none';
 }
 
-let lastSubText = null;
+function projectLanguage() {
+  if (!project) return 'en';
+  if (project.language) return project.language;
+  return /[ğĞışŞİ]/.test(project.segments.map((s) => s.text).join(' ')) ? 'tr' : 'en';
+}
+
+// Overlay text: one <span> per word so we can light words up as they're spoken.
+function buildSub(seg) {
+  subText.textContent = '';
+  if (!seg) return;
+  if (!seg.words.length) { subText.textContent = seg.text; return; }
+  seg.words.forEach((w, i) => {
+    const s = document.createElement('span');
+    s.className = 'w';
+    s.textContent = w.w;
+    subText.append(s, i + 1 < seg.words.length ? ' ' : '');
+  });
+}
+
+// Same rules as the ASS export: karaoke = every word whose start has passed is
+// lit; word = only the last word that has started.
+function highlight(seg, t) {
+  const p = presets[project.style];
+  if (!p?.highlight || !seg?.words.length) return;
+  const spans = subText.querySelectorAll('.w');
+  let current = -1;
+  seg.words.forEach((w, i) => { if (t >= w.start) current = i; });
+  spans.forEach((s, i) => {
+    const on = p.highlight_mode === 'word' ? i === current : i <= current;
+    if (s.classList.contains('hl') !== on) s.classList.toggle('hl', on);
+  });
+}
+
+let lastKey = null;
 function tick() {
   if (project) {
     const t = video.currentTime;
@@ -470,9 +554,10 @@ function tick() {
         if (!list.contains(document.activeElement)) row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       }
     }
-    const text = seg ? seg.text : '';
-    if (text !== lastSubText) { subText.textContent = text; lastSubText = text; }
-  } else if (lastSubText) { subText.textContent = ''; lastSubText = ''; }
+    const key = seg ? `${seg.id}|${seg.text}` : '';
+    if (key !== lastKey) { buildSub(seg); lastKey = key; }
+    highlight(seg, t);
+  } else if (lastKey) { subText.textContent = ''; lastKey = ''; }
   requestAnimationFrame(tick);
 }
 
@@ -482,6 +567,8 @@ $('#path').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#openB
 $('#path').addEventListener('change', () => { if ($('#path').value !== currentPath) $('#openBtn').click(); });
 $('#upload').onchange = (e) => e.target.files[0] && uploadVideo(e.target.files[0]);
 $('#transcribeBtn').onclick = transcribe;
+$('#exportBtn').onclick = exportVideo;
+$('#styles').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setStyle(b.dataset.id); });
 video.addEventListener('loadedmetadata', layoutOverlay);
 new ResizeObserver(layoutOverlay).observe(video);
 // Textarea heights depend on the panel width; re-measure when it changes.
@@ -505,6 +592,7 @@ window.addEventListener('beforeunload', () => { if (saveTimer) saveNow(); });
 
 (async function init() {
   presets = await api('GET', '/api/presets');
+  renderStyles();
   await refreshVideoList();
   const last = store.get('lastVideo');
   if (last) openVideo(last, true);

@@ -15,7 +15,15 @@ input, select, button, .btn { background: var(--panel2); color: var(--text); bor
 button, .btn { cursor: pointer; }
 button:hover:not(:disabled), .btn:hover { border-color: var(--accent); }
 button:disabled { opacity: .45; cursor: default; }
-#transcribeBtn:not(:disabled) { background: var(--accent); border-color: var(--accent); color: #fff; }
+#transcribeBtn:not(:disabled), #exportBtn:not(:disabled) { background: var(--accent); border-color: var(--accent); color: #fff; }
+#styles { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+#styles button { border: 0; border-radius: 0; background: var(--panel2); }
+#styles button + button { border-left: 1px solid var(--border); }
+#styles button.on { background: var(--accent); color: #fff; }
+.chk { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); cursor: pointer; }
+#exportResult { display: inline-flex; gap: 6px; align-items: center; }
+#exportResult a { color: var(--accent); }
+#exportResult[hidden] { display: none; }
 .sep { width: 1px; height: 22px; background: var(--border); }
 #progress { position: relative; width: 220px; height: 22px; background: var(--panel2);
             border-radius: 6px; overflow: hidden; }
@@ -33,6 +41,7 @@ main { flex: 1; display: flex; min-height: 0; }
 /* Subtitle overlay. Font size, outline, margins etc. are set from the preset in app.js. */
 #sub { position: absolute; text-align: center; text-wrap: balance; overflow-wrap: break-word; }
 #subText { paint-order: stroke fill; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+#subText .w.hl { color: var(--hl); }
 
 #side { width: 420px; max-width: 45vw; overflow-y: auto; border-left: 1px solid var(--border);
         background: var(--panel); padding: 10px; }

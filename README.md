@@ -7,8 +7,7 @@ subtitles from Whisper on your own GPU, fix them in a simple editor, pick a styl
 TikTok/Reels-style word highlighting) and export a ready-to-post MP4. No cloud, no account,
 no watermark.
 
-<!-- DEMO: add a screenshot or GIF of the editor as docs/demo.gif, then delete the arrows around the next line -->
-<!-- <p align="center"><img src="docs/demo.gif" alt="SubtitleTool editor demo" width="800"></p> -->
+<p align="center"><img src="docs/demo.gif" alt="SubtitleTool demo: transcribe, edit, switch styles, export" width="800"></p>
 
 ## Features
 

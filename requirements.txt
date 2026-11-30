@@ -1,0 +1,7 @@
+faster-whisper>=1.1
+fastapi>=0.110
+uvicorn[standard]>=0.29
+python-multipart>=0.0.9
+# CUDA 12 runtime libs for faster-whisper on NVIDIA GPUs (Windows/Linux)
+nvidia-cublas-cu12
+nvidia-cudnn-cu12==9.*

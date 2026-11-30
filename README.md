@@ -1,0 +1,45 @@
+# SubtitleTool
+
+Local subtitle editor: auto-transcribe a video with faster-whisper, edit the subtitles,
+and export an MP4 with them burned in (ffmpeg + ASS).
+
+## Setup (Windows)
+
+1. **ffmpeg** (must be on PATH):
+   ```powershell
+   winget install --id Gyan.FFmpeg -e
+   ```
+   Open a new terminal afterwards and check with `ffmpeg -version`.
+
+2. **Python venv** (Python 3.10+; 3.11 recommended):
+   ```powershell
+   py -3.11 -m venv .venv
+   .\.venv\Scripts\Activate.ps1
+   pip install -r requirements.txt
+   ```
+   The `nvidia-*` packages provide the CUDA libraries faster-whisper needs on an NVIDIA GPU;
+   no separate CUDA Toolkit install is required (just a recent NVIDIA driver).
+
+## Usage (milestone 1: CLI)
+
+```powershell
+python cli.py transcribe C:\path\to\video.mp4          # writes video.subtitles.json
+python cli.py export C:\path\to\video.mp4 --srt        # writes video_subtitled.mp4 (+ .srt)
+```
+
+The first run downloads the Whisper model (~1.6 GB for large-v3-turbo).
+
+## Settings
+
+`settings.json`:
+
+| key | default | notes |
+|---|---|---|
+| `model` | `large-v3-turbo` | `small` / `medium` for speed, `large-v3` for max accuracy |
+| `device` | `auto` | `cuda` or `cpu` to force |
+| `compute_type` | `auto` | float16 on GPU, int8 on CPU |
+| `language` | `null` | auto-detect, or `"en"` / `"tr"` |
+| `max_chars` | `42` | max characters per subtitle |
+| `pause_split` | `0.6` | silence (s) that starts a new subtitle |
+
+Style presets live in `presets.json` (sizes are % of video height).

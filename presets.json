@@ -1,0 +1,21 @@
+{
+  "_units": "size, outline, shadow, margin_v are % of video height; margin_h is % of video width; colors are #RRGGBB",
+  "classic": {
+    "name": "Classic",
+    "font": "Arial",
+    "size": 4.6,
+    "bold": true,
+    "uppercase": false,
+    "color": "#FFFFFF",
+    "outline_color": "#000000",
+    "outline": 0.30,
+    "shadow": 0,
+    "box": false,
+    "box_color": "#000000",
+    "box_opacity": 0.6,
+    "highlight": null,
+    "position": "bottom",
+    "margin_v": 9,
+    "margin_h": 7
+  }
+}

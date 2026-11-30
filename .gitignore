@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+*.tmp
+# media and generated outputs
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.ass
+*.srt
+*.subtitles.json
+videos/

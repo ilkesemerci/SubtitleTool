@@ -1,0 +1,8 @@
+{
+  "model": "large-v3-turbo",
+  "device": "auto",
+  "compute_type": "auto",
+  "language": null,
+  "max_chars": 42,
+  "pause_split": 0.6
+}

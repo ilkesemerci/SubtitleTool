@@ -12,6 +12,8 @@ let activeId = null;
 // ASS "Fontsize" is the font's full line height (ascent + descent); for Arial-like
 // fonts that is ~1.117 em. CSS font-size is the em, so divide to match the export.
 const ASS_LINE_EM = 1.117;
+const NUDGE = 0.1;      // seconds per ± click
+const MIN_SEG = 0.2;    // shortest allowed segment (s)
 
 // ---------- helpers ----------
 async function api(method, url, body) {
@@ -28,11 +30,25 @@ const fmt = (t) => {
   const m = Math.floor(t / 60), s = (t - m * 60).toFixed(2).padStart(5, '0');
   return `${m}:${s}`;
 };
+// Accepts "1:02.35", "62.35" or "62,35".
+function parseTime(str) {
+  const parts = str.trim().replace(',', '.').split(':').map(Number);
+  if (!parts.length || parts.some((x) => Number.isNaN(x))) return null;
+  return parts.reduce((acc, x) => acc * 60 + x, 0);
+}
 const round3 = (x) => Math.round(x * 1000) / 1000;
 const store = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
 };
+let toastTimer = null;
+function toast(msg) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 3500);
+}
 
 // ---------- open / upload / transcribe ----------
 async function refreshVideoList() {
@@ -47,14 +63,20 @@ async function openVideo(path, silent = false) {
     $('#path').value = r.video;
     store.set('lastVideo', r.video);
     video.src = '/api/video?path=' + encodeURIComponent(r.video);
-    project = r.project;
+    setProject(r.project);
     $('#transcribeBtn').disabled = false;
     $('#transcribeBtn').textContent = project ? 'Re-transcribe' : 'Transcribe';
     setSaveStatus(project ? 'Loaded' : '');
-    renderList();
   } catch (e) {
     if (!silent) alert(e.message);
   }
+}
+
+function setProject(p) {
+  project = p;
+  undoStack.length = 0;
+  redoStack.length = 0;
+  renderList();
 }
 
 async function uploadVideo(file) {
@@ -74,11 +96,9 @@ async function transcribe() {
   $('#transcribeBtn').disabled = true;
   try {
     const { job } = await api('POST', '/api/transcribe', { path: currentPath, language: $('#lang').value || null });
-    const result = await pollJob(job);
-    project = result;
+    setProject(await pollJob(job));
     $('#transcribeBtn').textContent = 'Re-transcribe';
     setSaveStatus('Saved');
-    renderList();
   } catch (e) {
     alert('Transcription failed: ' + e.message);
   } finally {
@@ -120,6 +140,7 @@ function changed() {
 }
 async function saveNow() {
   clearTimeout(saveTimer);
+  saveTimer = null;
   if (!project) return;
   try {
     await api('PUT', '/api/project', project);
@@ -128,6 +149,34 @@ async function saveNow() {
     setSaveStatus('Save failed', true);
     console.error(e);
   }
+}
+
+// ---------- undo / redo ----------
+// Whole-segment-list snapshots: simple, and a 1-minute video's list is tiny.
+const undoStack = [], redoStack = [];
+function checkpoint() {
+  undoStack.push(JSON.stringify(project.segments));
+  if (undoStack.length > 300) undoStack.shift();
+  redoStack.length = 0;
+}
+function undo() { travel(undoStack, redoStack, 'Nothing to undo'); }
+function redo() { travel(redoStack, undoStack, 'Nothing to redo'); }
+function travel(from, to, emptyMsg) {
+  if (!project) return;
+  if (!from.length) return toast(emptyMsg);
+  to.push(JSON.stringify(project.segments));
+  project.segments = JSON.parse(from.pop());
+  renderList();
+  changed();
+}
+
+// Every structural/timing change goes through here so it is undoable and saved.
+function mutate(fn) {
+  checkpoint();
+  fn();
+  project.segments.forEach((s, i) => { s.id = i + 1; });
+  renderList();
+  changed();
 }
 
 // ---------- word timing redistribution ----------
@@ -185,36 +234,170 @@ function spread(words, lo, hi, t0, t1) {
   }
 }
 
+// When a segment's bounds change, keep each word's timing if it still fits;
+// clamp words at the edges, and only if that squashes a word to (almost)
+// nothing, remap all words linearly from the old span to the new one.
+function fitWords(words, oldS, oldE, s, e) {
+  const clamped = words.map((w) => ({ ...w, start: Math.min(Math.max(w.start, s), e), end: Math.min(Math.max(w.end, s), e) }));
+  const ok = clamped.every((w, j) => w.end - w.start >= Math.min(0.05, words[j].end - words[j].start));
+  if (ok) return clamped.map((w) => ({ ...w, start: round3(w.start), end: round3(w.end) }));
+  const k = (e - s) / Math.max(oldE - oldS, 1e-6);
+  return words.map((w) => ({ ...w, start: round3(s + (w.start - oldS) * k), end: round3(s + (w.end - oldS) * k) }));
+}
+
+// ---------- timing ----------
+// Apply new start/end to segment i. Segments never overlap: we clamp to the
+// neighbours (and to 0 / video length) and tell the user when we had to.
+function setTiming(i, start, end) {
+  const segs = project.segments, seg = segs[i];
+  const prev = segs[i - 1], next = segs[i + 1];
+  const lo = prev ? prev.end : 0;
+  const hi = next ? next.start : (Number.isFinite(video.duration) ? video.duration : Infinity);
+  const warn = [];
+  let s = start, e = end;
+  if (s < lo) { s = lo; warn.push(prev ? 'start clamped to the previous segment' : 'start clamped to 0'); }
+  if (e > hi) { e = hi; warn.push(next ? 'end clamped to the next segment' : 'end clamped to the video end'); }
+  if (e - s < MIN_SEG) {
+    // Keep the edge the user didn't touch; move the edited one back.
+    if (s !== seg.start) s = Math.max(lo, e - MIN_SEG); else e = Math.min(hi, s + MIN_SEG);
+    warn.push(`segments must be at least ${MIN_SEG}s long`);
+  }
+  s = round3(s); e = round3(e);
+  if (warn.length) toast('⚠ ' + warn.join('; '));
+  if (s === seg.start && e === seg.end) return;
+  mutate(() => {
+    seg.words = fitWords(seg.words, seg.start, seg.end, s, e);
+    seg.start = s;
+    seg.end = e;
+  });
+}
+
+// ---------- split / merge / delete ----------
+// Split at the word boundary nearest to the text cursor; the cut happens at the
+// start time of the first word of the second half.
+function splitAt(i, cursor) {
+  const seg = project.segments[i];
+  const toks = [...seg.text.matchAll(/\S+/g)];
+  // k = number of words that go into the first half
+  const k = toks.filter((t) => t.index + t[0].length / 2 < cursor).length;
+  if (k === 0 || k === toks.length || seg.words.length !== toks.length) {
+    return toast('Put the text cursor between two words to split there');
+  }
+  const cut = seg.words[k].start;
+  if (cut - seg.start < 0.05 || seg.end - cut < 0.05) return toast('Too short to split there');
+  mutate(() => {
+    const a = seg.words.slice(0, k), b = seg.words.slice(k);
+    const second = { id: 0, start: cut, end: seg.end, text: b.map((w) => w.w).join(' '), words: b };
+    seg.end = cut;
+    seg.text = a.map((w) => w.w).join(' ');
+    seg.words = a;
+    project.segments.splice(i + 1, 0, second);
+  });
+}
+
+function mergeNext(i) {
+  const segs = project.segments;
+  if (i >= segs.length - 1) return toast('No next segment to merge with');
+  mutate(() => {
+    const a = segs[i], b = segs[i + 1];
+    a.text = [a.text, b.text].filter(Boolean).join(' ');
+    a.words = [...a.words, ...b.words];
+    a.end = b.end;
+    segs.splice(i + 1, 1);
+  });
+}
+
+function deleteSeg(i) {
+  mutate(() => project.segments.splice(i, 1));
+}
+
 // ---------- segment list ----------
+const ICON = { minus: '−', plus: '+', here: 'Now' };
+function timeGroup(which) {
+  return `<span class="tg" data-which="${which}">
+    <button data-act="nudge" data-d="-1" title="${which} −${NUDGE}s">${ICON.minus}</button>
+    <input class="t" data-which="${which}" spellcheck="false" title="Type a time (m:ss.xx or seconds), Enter to apply">
+    <button data-act="nudge" data-d="1" title="${which} +${NUDGE}s">${ICON.plus}</button>
+    <button data-act="here" title="Set ${which} to playhead">${ICON.here}</button>
+  </span>`;
+}
+
 function renderList() {
+  const scroll = list.parentElement.scrollTop;
   list.innerHTML = '';
   $('#empty').hidden = !!project;
   activeId = null;
+  lastSubText = null;
   if (!project) return;
-  for (const seg of project.segments) {
+  project.segments.forEach((seg, i) => {
     const row = document.createElement('div');
     row.className = 'seg';
     row.dataset.id = seg.id;
-    row.innerHTML = `<div class="seg-time">${fmt(seg.start)} → ${fmt(seg.end)}</div><textarea rows="1" spellcheck="false"></textarea>`;
+    row.innerHTML = `
+      <div class="seg-time">${timeGroup('start')}<span class="arrow">→</span>${timeGroup('end')}</div>
+      <textarea rows="1" spellcheck="false"></textarea>
+      <div class="seg-actions">
+        <button data-act="split" title="Split at the text cursor (Ctrl+Enter)">✂ Split</button>
+        <button data-act="merge" title="Merge with the next segment">⤓ Merge next</button>
+        <button data-act="delete" class="danger" title="Delete segment">Delete</button>
+      </div>`;
     const ta = row.querySelector('textarea');
     ta.value = seg.text;
-    let snapshot = null; // words as they were when editing started
+    row.querySelector('input[data-which="start"]').value = fmt(seg.start);
+    row.querySelector('input[data-which="end"]').value = fmt(seg.end);
 
-    row.addEventListener('click', (e) => { if (e.target !== ta) seek(seg); });
-    ta.addEventListener('focus', () => { snapshot = structuredClone(seg.words); seek(seg); });
+    let snapshot = null; // words as they were when editing started
+    let editing = false;  // has this focus session already created an undo checkpoint?
+
+    row.addEventListener('click', (e) => {
+      if (!e.target.closest('button, input, textarea')) seek(seg);
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      const which = btn.closest('.tg')?.dataset.which;
+      const act = btn.dataset.act;
+      if (act === 'nudge') {
+        const d = NUDGE * Number(btn.dataset.d);
+        which === 'start' ? setTiming(i, seg.start + d, seg.end) : setTiming(i, seg.start, seg.end + d);
+      } else if (act === 'here') {
+        const t = video.currentTime;
+        which === 'start' ? setTiming(i, t, seg.end) : setTiming(i, seg.start, t);
+      } else if (act === 'split') splitAt(i, ta.selectionStart);
+      else if (act === 'merge') mergeNext(i);
+      else if (act === 'delete') deleteSeg(i);
+    });
+
+    row.querySelectorAll('input.t').forEach((inp) => {
+      const apply = () => {
+        const t = parseTime(inp.value);
+        if (t === null) { toast('Invalid time'); inp.value = fmt(seg[inp.dataset.which]); return; }
+        inp.dataset.which === 'start' ? setTiming(i, t, seg.end) : setTiming(i, seg.start, t);
+        inp.value = fmt(seg[inp.dataset.which]);
+      };
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } });
+      inp.addEventListener('change', apply);
+    });
+
+    ta.addEventListener('focus', () => { snapshot = structuredClone(seg.words); editing = false; seek(seg); });
     ta.addEventListener('input', () => {
-      seg.text = ta.value.replace(/\s+/g, ' ').trimStart();
+      if (!editing) { checkpoint(); editing = true; } // one undo step per editing session
       snapshot ??= structuredClone(seg.words);
+      seg.text = ta.value.replace(/\s+/g, ' ').trimStart();
       seg.words = retimeWords(snapshot, seg.text, seg.start, seg.end);
       autoGrow(ta);
       lastSubText = null; // force overlay refresh
       changed();
     });
-    ta.addEventListener('blur', () => { seg.text = seg.text.trim(); ta.value = seg.text; saveNow(); });
-    ta.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ta.blur(); } });
+    ta.addEventListener('blur', () => { seg.text = seg.text.trim(); ta.value = seg.text; if (saveTimer) saveNow(); });
+    ta.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) splitAt(i, ta.selectionStart);
+      else ta.blur();
+    });
     list.appendChild(row);
     autoGrow(ta);
-  }
+  });
+  list.parentElement.scrollTop = scroll;
 }
 function autoGrow(ta) { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; }
 function seek(seg) { video.currentTime = seg.start + 0.001; }
@@ -301,9 +484,22 @@ $('#upload').onchange = (e) => e.target.files[0] && uploadVideo(e.target.files[0
 $('#transcribeBtn').onclick = transcribe;
 video.addEventListener('loadedmetadata', layoutOverlay);
 new ResizeObserver(layoutOverlay).observe(video);
+// Textarea heights depend on the panel width; re-measure when it changes.
+new ResizeObserver(() => list.querySelectorAll('textarea').forEach(autoGrow)).observe($('#side'));
 document.addEventListener('keydown', (e) => {
   const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName);
-  if (e.code === 'Space' && !typing) { e.preventDefault(); video.paused ? video.play() : video.pause(); }
+  // Ctrl/Cmd+Z = undo, Ctrl/Cmd+Shift+Z (or Ctrl+Y) = redo. We override the
+  // textarea's own undo so there is one consistent history for everything.
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+    e.preventDefault();
+    e.shiftKey ? redo() : undo();
+  } else if (e.ctrlKey && e.key.toLowerCase() === 'y') {
+    e.preventDefault();
+    redo();
+  } else if (e.code === 'Space' && !typing) {
+    e.preventDefault();
+    video.paused ? video.play() : video.pause();
+  }
 });
 window.addEventListener('beforeunload', () => { if (saveTimer) saveNow(); });
 

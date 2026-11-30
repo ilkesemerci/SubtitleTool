@@ -41,7 +41,18 @@ main { flex: 1; display: flex; min-height: 0; }
        padding: 8px 10px; margin-bottom: 8px; cursor: pointer; }
 .seg:hover { border-color: var(--border); }
 .seg.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
-.seg-time { color: var(--muted); font: 12px ui-monospace, Consolas, monospace; margin-bottom: 4px; }
+.seg-time { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.seg-time .arrow { color: var(--muted); }
+.tg { display: inline-flex; align-items: center; gap: 2px; }
+.tg button, .seg-actions button { padding: 1px 6px; font-size: 12px; border-radius: 4px; line-height: 18px; }
+.tg input.t { width: 64px; padding: 1px 4px; font: 12px ui-monospace, Consolas, monospace;
+              text-align: center; border-radius: 4px; }
+.seg-actions { display: none; gap: 6px; margin-top: 4px; }
+.seg:hover .seg-actions, .seg.active .seg-actions, .seg:focus-within .seg-actions { display: flex; }
+.seg-actions .danger:hover { border-color: var(--err); color: var(--err); }
+#toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 10;
+         background: #3a2f1a; color: var(--warn); border: 1px solid var(--warn); border-radius: 8px;
+         padding: 8px 14px; box-shadow: 0 4px 16px rgba(0, 0, 0, .4); }
 .seg textarea { width: 100%; resize: none; background: transparent; color: var(--text); border: 0;
                 font: 15px/1.35 system-ui, sans-serif; padding: 2px 0; outline: none; overflow: hidden; }
 .seg textarea:focus { background: rgba(255, 255, 255, .04); }

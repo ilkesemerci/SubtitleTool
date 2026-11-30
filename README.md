@@ -29,8 +29,19 @@ python app.py
 
 Opens http://127.0.0.1:8765. Paste a video path (or pick one / upload; uploads go to `videos\`),
 click **Transcribe**, then edit. Every change is autosaved to `<video>.subtitles.json`
-next to the video, and reopening the video loads it. Space = play/pause (outside text fields),
-Enter = finish editing a line.
+next to the video, and reopening the video loads it.
+
+Per segment: `−`/`+` nudge start/end by 0.1 s, type a time (`1:02.35` or `62.35`) + Enter,
+**Now** sets it to the playhead. Segments never overlap: edits are clamped and a warning shows.
+**Split** cuts at the text cursor (at that word's timestamp), **Merge next** joins with the
+following segment.
+
+| Shortcut | Action |
+|---|---|
+| Space | play / pause (outside text fields) |
+| Enter | finish editing a line |
+| Ctrl+Enter | split at the text cursor |
+| Ctrl+Z / Ctrl+Shift+Z (or Ctrl+Y) | undo / redo |
 
 ## Usage: CLI
 
